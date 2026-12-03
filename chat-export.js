@@ -4,13 +4,17 @@ const localize = key => game.i18n.localize("TC.EXPORT." + key);
 const BATCH_SIZE = 20;
 let exporting = false;
 
-export async function downloadChatExport(mode, messages) {
+export async function downloadChatExport(mode, messages, getPortrait) {
   if (!game.user.isGM || exporting) return;
   exporting = true;
   try {
     ui.notifications.info(localize("Preparing"));
-    const {file, name} = await buildChatExport(mode, messages);
-    const url = URL.createObjectURL(file);
+    const {file, html, name} = await buildChatExport(mode, messages, getPortrait);
+    if (mode === "full") {
+      foundry.utils.saveDataToFile(html, "text/html;charset=utf-8", name);
+      return;
+    }
+    const url = URL.createObjectURL(file ?? new Blob([html], {type: "text/html;charset=utf-8"}));
     const link = document.createElement("a");
     link.href = url;
     link.download = name;
@@ -23,22 +27,29 @@ export async function downloadChatExport(mode, messages) {
   }
 }
 
-export async function buildChatExport(mode, messages) {
+export async function buildChatExport(mode, messages, getPortrait) {
   const split = mode === "scenes";
+  const full = mode === "full";
   const worldName = game.world.title;
   const fileName = safeFilename(worldName);
-  const title = `${worldName} · ${localize("Title")}`;
-  const sections = groupMessages(messages);
+  const title = `${worldName} · ${localize(full ? "FullTitle" : "Title")}`;
+  const ordered = [...messages].sort((a, b) => messageTimestamp(a) - messageTimestamp(b));
+  const sections = full ? [{messages: ordered}] : groupMessages(ordered);
   const files = split ? new Map() : null;
+  const images = split ? null : new Map();
   const resolveAsset = createAssetResolver(files);
   const styles = new Map();
   const families = new Set();
-  const stage = createChatStage();
+  const liveLog = document.querySelector("#chat-log, #chat .chat-log");
+  const stage = createChatStage(liveLog);
+  const liveCards = new Map(Array.from(liveLog?.querySelectorAll(".chat-message[data-message-id]") ?? [],
+    card => [card.dataset.messageId, card]));
 
   for (const section of sections) {
     section.cards = [];
     for (let start = 0; start < section.messages.length; start += BATCH_SIZE) {
-      const cards = await Promise.all(section.messages.slice(start, start + BATCH_SIZE).map(renderCard));
+      const batch = section.messages.slice(start, start + BATCH_SIZE);
+      const cards = await Promise.all(batch.map(message => renderCard(message, liveCards.get(message.id), full, getPortrait)));
       stage.log.replaceChildren(...cards);
       document.body.append(stage.container);
       try {
@@ -49,7 +60,7 @@ export async function buildChatExport(mode, messages) {
       }
       const inert = document.createElement("template");
       inert.content.append(...cards);
-      await Promise.all(cards.map(card => embedImages(card, resolveAsset)));
+      await Promise.all(cards.map(card => embedImages(card, resolveAsset, images)));
       section.cards.push(...cards.map(card => card.tagName === "LI"
         ? card.outerHTML : `<li>${card.outerHTML}</li>`));
     }
@@ -60,9 +71,11 @@ export async function buildChatExport(mode, messages) {
   const css = await replaceCssUrls([PAGE_CSS, fontStyles, cardStyles].join("\n"), resolveAsset);
   const sharedStyles = split ? '<link rel="stylesheet" href="cards.css">' : `<style>${css.replace(/</g, "\\3c ")}</style>`;
   if (!split) {
-    const links = sections.map((section, i) => ({name: section.name, href: `#scene-${i + 1}`}));
-    const html = renderPage(title, links, sections, sharedStyles);
-    return {file: new Blob([html], {type: "text/html;charset=utf-8"}), name: `${fileName}-ic.html`};
+    const links = full ? [] : sections.map((section, i) => ({name: section.name, href: `#scene-${i + 1}`}));
+    const html = renderPage(title, links, sections, sharedStyles, {
+      images, empty: full ? "FullEmpty" : "Empty"
+    });
+    return {html, name: `${fileName}-${full ? "chatlog" : "ic"}.html`};
   }
 
   const links = sections.map((section, i) => {
@@ -75,11 +88,10 @@ export async function buildChatExport(mode, messages) {
   return {file: await createZip(files), name: `${fileName}-ic-scenes.zip`};
 }
 
-function groupMessages(messages) {
+function groupMessages(ordered) {
   const sections = new Map(Array.from(game.scenes.values(), scene => [
     scene.id, {name: scene.name, messages: []}
   ]));
-  const ordered = [...messages].sort((a, b) => messageTimestamp(a) - messageTimestamp(b));
   for (const message of ordered) {
     const id = (message.speaker ?? message._source?.speaker)?.scene || null;
     if (!sections.has(id)) {
@@ -95,10 +107,10 @@ function messageTimestamp(message) {
   return Number(message.timestamp ?? message._source?.timestamp) || 0;
 }
 
-async function renderCard(message) {
+async function renderCard(message, liveCard, includeRolls, getPortrait) {
   let card;
   try {
-    card = await message.renderHTML({canClose: false, canDelete: false});
+    card = liveCard ? cloneCard(liveCard) : await message.renderHTML({canClose: false, canDelete: false});
     if (!(card instanceof HTMLElement)) throw new Error("ChatMessage.renderHTML returned no element");
   } catch (error) {
     console.warn(`tabbed-chatlog | Using fallback for chat message ${message.id}`, error);
@@ -107,6 +119,7 @@ async function renderCard(message) {
     const header = document.createElement("header");
     header.className = "message-header";
     const sender = document.createElement("strong");
+    sender.className = "message-sender";
     sender.textContent = message.alias ?? message.speaker?.alias ?? "";
     const content = document.createElement("div");
     content.className = "message-content";
@@ -119,7 +132,8 @@ async function renderCard(message) {
 
   card.classList.remove("hardHide");
   if (card.style.display === "none") card.style.removeProperty("display");
-  makeCardStatic(card);
+  addSpeakerPortrait(card, message, getPortrait);
+  makeCardStatic(card, includeRolls);
   const timestamp = messageTimestamp(message);
   if (timestamp && Number.isFinite(new Date(timestamp).getTime())) {
     const time = document.createElement("time");
@@ -135,27 +149,65 @@ async function renderCard(message) {
   return card;
 }
 
+function cloneCard(liveCard) {
+  const card = liveCard.cloneNode(true);
+  const liveImages = liveCard.querySelectorAll("img");
+  card.querySelectorAll("img").forEach((image, index) => {
+    if (liveImages[index].currentSrc) image.dataset.exportImage = liveImages[index].currentSrc;
+  });
+  return card;
+}
+
+function addSpeakerPortrait(card, message, getPortrait) {
+  const header = card.querySelector(".message-header");
+  if (!header || Array.from(header.querySelectorAll("img")).some(image => imageSource(image))) return;
+  const source = getPortrait?.(message);
+  if (!source) return;
+  const portrait = document.createElement("img");
+  portrait.className = "tc-speaker-portrait";
+  portrait.alt = "";
+  portrait.width = 34;
+  portrait.height = 34;
+  portrait.style.objectFit = "contain";
+  portrait.dataset.exportImage = source;
+  const sender = header.querySelector(".message-sender") ?? header;
+  sender.prepend(portrait);
+}
+
+function imageSource(image) {
+  const picture = image.closest("picture");
+  const source = Array.from(picture?.querySelectorAll("source[srcset]") ?? []).find(candidate =>
+    !candidate.media || matchMedia(candidate.media).matches
+  );
+  const srcset = source?.srcset || image.getAttribute("srcset");
+  const firstCandidate = srcset?.trim().split(/\s+/)[0]?.replace(/,$/, "");
+  return image.getAttribute("data-src") || image.dataset.exportImage || image.currentSrc ||
+    firstCandidate || image.getAttribute("src");
+}
+
 const LIVE_ATTRIBUTES = new Set([
   "src", "srcset", "ping", "autofocus", "autoplay", "poster", "background",
-  "contenteditable", "action", "formaction", "target", "xlink:href"
+  "contenteditable", "action", "formaction", "target", "xlink:href", "data-tc-image"
 ]);
 
-function makeCardStatic(card) {
+function makeCardStatic(card, includeRolls) {
+  if (!includeRolls) card.querySelectorAll(".inline-roll, .dice-roll").forEach(roll => roll.remove());
   card.querySelectorAll([
     "script", "style", "link", "base", "meta", "iframe", "frame", "object", "embed", "template",
-    "input", "select", "textarea", "source", "svg foreignObject", "svg use", "svg animate",
-    ".message-delete", ".message-dismiss", ".message-control", ".inline-roll", ".dice-roll",
+    "input", "select", "textarea", "svg foreignObject", "svg use", "svg animate",
+    ".message-delete", ".message-dismiss", ".message-control",
     "section.secret:not(.revealed)"
   ].join(",")).forEach(element => element.remove());
 
   for (const element of [card, ...card.querySelectorAll("*")]) {
-    if (element.tagName === "IMG") {
-      const firstCandidate = element.getAttribute("srcset")?.trim().split(/\s+/)[0]?.replace(/,$/, "");
-      const source = element.getAttribute("data-src") || element.getAttribute("src") || firstCandidate;
-      if (source) element.setAttribute("data-export-image", source);
-    }
+    if (element.tagName === "SOURCE") continue;
+    const source = element.tagName === "IMG" ? assetUrl(imageSource(element), document.baseURI) : null;
     for (const {name} of Array.from(element.attributes)) {
       if (name.startsWith("on") || LIVE_ATTRIBUTES.has(name)) element.removeAttribute(name);
+    }
+    if (source) {
+      element.dataset.exportImage = source;
+      element.src = source;
     }
     const href = element.getAttribute("href");
     if (href !== null) {
@@ -168,16 +220,16 @@ function makeCardStatic(card) {
     }
     if (element.tagName === "BUTTON") element.disabled = true;
   }
+  card.querySelectorAll("source").forEach(source => source.remove());
 }
 
-function createChatStage() {
+function createChatStage(liveLog) {
   const container = document.createElement("div");
   container.style.cssText = "position:fixed;left:0;top:0;width:420px;height:1px;clip-path:inset(100%);overflow:hidden;pointer-events:none";
   container.setAttribute("aria-hidden", "true");
   const log = document.createElement("ol");
   log.id = "chat-log";
   log.className = "chat-log";
-  const liveLog = document.querySelector("#chat-log, #chat .chat-log");
   if (liveLog) {
     const stageLog = liveLog.cloneNode(false);
     let branch = stageLog;
@@ -200,9 +252,10 @@ const VISUAL_PROPERTIES = `
   line-height letter-spacing text-align text-decoration text-transform text-indent text-shadow
   white-space overflow-wrap word-break vertical-align list-style-type list-style-position
   background-color background-image background-position background-size background-repeat
+  mask-image mask-position mask-size mask-repeat
   border-top border-right border-bottom border-left border-radius box-shadow
   margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left
-  min-width max-width min-height max-height float clear object-fit object-position
+  min-width max-width min-height max-height float clear object-fit object-position aspect-ratio
   flex-direction flex-wrap flex-grow flex-shrink flex-basis justify-content align-items align-self
   gap row-gap column-gap grid-template-columns grid-column grid-row
 `.trim().split(/\s+/);
@@ -213,12 +266,14 @@ function captureStyles(card, styles, families) {
   const snapshots = [card, ...card.querySelectorAll("*")].map(element => {
     const style = getComputedStyle(element);
     let declaration = styleDeclaration(style, VISUAL_PROPERTIES, families);
-    if (element.matches("img, svg")) {
+    const inHeader = element.closest(".message-header");
+    const headerGraphic = inHeader && [style.backgroundImage, style.maskImage].some(value => value && value !== "none");
+    if (element.matches("img, svg") || headerGraphic) {
       const dimensions = element.computedStyleMap?.();
-      const width = dimensions?.get("width")?.toString();
-      const height = dimensions?.get("height")?.toString();
-      if (width && width !== "auto") declaration += `width:${width};`;
-      if (height && height !== "auto" && element.matches("svg")) declaration += `height:${height};`;
+      const width = dimensions?.get("width")?.toString() ?? (inHeader ? style.width : element.style.width);
+      const height = dimensions?.get("height")?.toString() ?? (inHeader ? style.height : element.style.height);
+      if (width && width !== "auto" && width !== "0px") declaration += `width:${width};`;
+      if (height && height !== "auto" && height !== "0px") declaration += `height:${height};`;
     }
     const rules = [declaration];
     for (const pseudo of PSEUDOS) {
@@ -351,19 +406,23 @@ function createAssetResolver(files) {
   };
 }
 
-async function embedImages(card, resolveAsset) {
+async function embedImages(card, resolveAsset, images) {
   await Promise.all(Array.from(card.querySelectorAll("img"), async image => {
     const url = await resolveAsset(image.getAttribute("data-export-image"));
     image.removeAttribute("data-export-image");
+    image.removeAttribute("src");
     image.loading = "lazy";
     image.decoding = "async";
-    if (url) image.src = url;
+    if (images && url?.startsWith("data:")) {
+      if (!images.has(url)) images.set(url, images.size);
+      image.dataset.tcImage = images.get(url);
+    } else if (url) image.src = url;
   }));
 }
 
 function safeFilename(name) {
   const clean = name.normalize("NFC").replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").trim();
-  return Array.from(clean).slice(0, 65).join("").replace(/[. ]+$/, "") || "chat";
+  return Array.from(clean).slice(0, 58).join("").replace(/[. ]+$/, "") || "chat";
 }
 
 function escapeHtml(value) {
@@ -372,28 +431,42 @@ function escapeHtml(value) {
   })[character]);
 }
 
-function renderPage(title, links, sections, styles) {
+// Shared inline images keep long offline archives from repeating every portrait's bytes.
+const IMAGE_LOADER = `
+const sources = document.getElementById("tc-image-sources").content.children;
+for (const image of document.querySelectorAll("img[data-tc-image]")) {
+  const source = sources[Number(image.dataset.tcImage)];
+  if (source) image.src = source.getAttribute("src");
+}
+`.trim();
+const IMAGE_LOADER_HASH = "wtJUbDYgKYeMqHUON3e4jAxfnYJFUeai13Noaarkdho=";
+
+function renderPage(title, links, sections, styles, {images, empty: emptyKey = "Empty"} = {}) {
   const navigation = links.length ? `<nav aria-label="${escapeHtml(localize("Index"))}"><ul>${links.map(link =>
     `<li><a href="${escapeHtml(link.href)}">${escapeHtml(link.name)}</a></li>`).join("")}</ul></nav>` : "";
-  const empty = `<p class="tc-empty">${escapeHtml(localize("Empty"))}</p>`;
+  const empty = `<p class="tc-empty">${escapeHtml(localize(emptyKey))}</p>`;
   const content = sections.map((section, i) => `<section id="scene-${i + 1}">
-    <h2>${escapeHtml(section.name)}</h2>
+    ${section.name ? `<h2>${escapeHtml(section.name)}</h2>` : ""}
     ${section.cards.length ? `<ol class="tc-chat-log">${section.cards.join("\n")}</ol>` : empty}
   </section>`).join("\n");
+  const hasImages = images?.size > 0;
+  const imagePolicy = hasImages ? `script-src 'sha256-${IMAGE_LOADER_HASH}'; ` : "";
+  const imageSources = hasImages ? `<template id="tc-image-sources">${Array.from(images.keys(), url =>
+    `<img src="${escapeHtml(url)}" alt="">`).join("")}</template><script>${IMAGE_LOADER}</script>` : "";
   return `<!doctype html>
 <html lang="${escapeHtml(document.documentElement.lang || "en")}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' file:; img-src data: file: https: http:; font-src data: file: https: http:; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; ${imagePolicy}style-src 'unsafe-inline' file:; img-src data: file: https: http:; font-src data: file: https: http:; form-action 'none'; base-uri 'none'">
   <title>${escapeHtml(title)}</title>
   ${styles}
 </head>
 <body><main>
   <header class="tc-archive-header"><h1>${escapeHtml(title)}</h1>${navigation}</header>
   ${content || (links.length ? "" : empty)}
-</main></body>
+</main>${imageSources}</body>
 </html>`;
 }
 
@@ -410,9 +483,12 @@ const PAGE_CSS = `
   .tc-chat-log { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
   .tc-chat-log > li { list-style: none; }
   :where(.tc-chat-log .chat-message) { padding: .65rem .8rem; background: #faf7ef; border: 1px solid #b5a895; border-radius: 6px; }
-  .tc-chat-log .message-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .75rem; }
+  .tc-chat-log .message-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem; }
   :where(.tc-chat-log .message-timestamp) { font-size: .8em; }
-  .tc-chat-log img { max-inline-size: 100% !important; block-size: auto; }
+  .tc-chat-log img { max-inline-size: 100% !important; }
+  .tc-chat-log .message-sender > .tc-speaker-portrait { margin-inline-end: .4rem; vertical-align: middle; }
+  .tc-chat-log .message-header:has(> .tc-speaker-portrait) { justify-content: flex-start; }
+  .tc-chat-log .message-header:has(> .tc-speaker-portrait) > .message-timestamp { margin-inline-start: auto; }
   .tc-chat-log .message-content { overflow-wrap: anywhere; }
   .tc-chat-log a:not([href]) { cursor: default; }
   .tc-empty { color: #665c4e; }

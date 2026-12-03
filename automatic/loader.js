@@ -15,5 +15,5 @@ if (generation === 13) await import("./runtime/v13/tabbed-chatlog.js");
 else await import("./runtime/v14/tabbed-chatlog.js");
 
 const module = game.modules.get("tabbed-chatlog");
-if (module) module.api = Object.freeze({generation, implementationVersion: generation === 13 ? "1.7.3" : "1.7.1"});
+if (module) module.api = Object.freeze({generation, implementationVersion: generation === 13 ? "1.7.4" : "1.7.1"});
 console.info(`tabbed-chatlog | Loaded Foundry v${generation} implementation`);

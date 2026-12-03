@@ -30,12 +30,16 @@
     "TC.EXPORT.AllHint": "Download public in-character chat from every scene in a single HTML file. Rolls, OOC chat and whispers are excluded.",
     "TC.EXPORT.Scenes": "Export IC Chat by Scene (ZIP)",
     "TC.EXPORT.ScenesHint": "Download one HTML file per scene in a ZIP. Extract the ZIP and open index.html to browse the public IC archive.",
+    "TC.EXPORT.Full": "Export Complete Chat Log (HTML)",
+    "TC.EXPORT.FullHint": "Save the world's chat in one chronological HTML file, including IC, OOC, roll cards and private messages you can see.",
     "TC.EXPORT.Download": "Download",
     "TC.EXPORT.Preparing": "Preparing the IC chat export…",
     "TC.EXPORT.Failed": "Could not download the IC chat export. See the browser console for details.",
     "TC.EXPORT.Title": "IC Chat Archive",
+    "TC.EXPORT.FullTitle": "Complete Chat Log",
     "TC.EXPORT.Index": "Scene Index",
     "TC.EXPORT.Empty": "No public IC messages.",
+    "TC.EXPORT.FullEmpty": "No chat messages.",
     "TC.EXPORT.NoScene": "No Scene",
     "TC.EXPORT.DeletedScene": "Deleted Scene ({id})"
 }

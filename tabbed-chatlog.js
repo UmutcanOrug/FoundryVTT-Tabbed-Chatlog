@@ -164,25 +164,40 @@ function getMessageTab(msg) {
   return "ooc";
 }
 
-function getExportableIcMessages() {
-  return Array.from(game.messages.values()).filter(message =>
-    message.visible !== false && message.isContentVisible !== false &&
+function getExportableChatMessages(mode) {
+  const visible = Array.from(game.messages.values()).filter(message =>
+    message.visible !== false && message.isContentVisible !== false
+  );
+  if (mode === "full") return visible;
+  return visible.filter(message =>
     !getMessageSourceValue(message, {}, "blind") && !isWhisperMessage(message) &&
     getMessageTab(message) === "ic"
   );
+}
+
+function getExportSpeakerPortrait(message) {
+  const speaker = getPendingSpeaker(message);
+  const scene = speaker?.scene ? game.scenes.get(speaker.scene) : game.scenes.current;
+  const token = speaker?.token ? scene?.tokens?.get(speaker.token) : null;
+  const actor = token?.actor ?? message.speakerActor ?? game.actors?.get(speaker?.actor);
+  const user = message.author ?? message.user;
+  const avatar = (typeof user === "string" ? game.users.get(user) : user)?.avatar;
+  const portraits = [token?.texture?.src, actor?.img, actor?.prototypeToken?.texture?.src, avatar];
+  return portraits.find(src => src && !src.includes("*"));
 }
 
 function registerChatExportMenus() {
   const {DialogV2} = foundry.applications.api;
   const localize = key => game.i18n.localize("TC.EXPORT." + key);
 
-  for (const [mode, name, icon] of [
-    ["all", "All", "fa-solid fa-file-code"],
-    ["scenes", "Scenes", "fa-solid fa-file-zipper"]
+  for (const [mode, key, name, icon] of [
+    ["all", "exportIc-all", "All", "fa-solid fa-file-code"],
+    ["scenes", "exportIc-scenes", "Scenes", "fa-solid fa-file-zipper"],
+    ["full", "exportFullChat", "Full", "fa-solid fa-file-lines"]
   ]) {
     const title = localize(name);
     const hint = localize(name + "Hint");
-    game.settings.registerMenu("tabbed-chatlog", "exportIc-" + mode, {
+    game.settings.registerMenu("tabbed-chatlog", key, {
       name: title,
       label: title,
       hint,
@@ -205,7 +220,7 @@ function registerChatExportMenus() {
                 if (!game.user.isGM) return;
                 try {
                   const {downloadChatExport} = await import("./chat-export.js");
-                  await downloadChatExport(mode, getExportableIcMessages());
+                  await downloadChatExport(mode, getExportableChatMessages(mode), getExportSpeakerPortrait);
                 } catch (error) {
                   console.error("tabbed-chatlog | Chat export failed", error);
                   ui.notifications.error(localize("Failed"));
