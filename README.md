@@ -2,14 +2,28 @@
 
 See RELEASE_NOTES.md for installation, compatibility and testing details.
 
-The v13 maintenance implementation is 1.7.2 and requires Foundry 13.351+ within
+The v13 maintenance implementation is 1.7.3 and requires Foundry 13.351+ within
 generation 13. It has no Lancer-only restriction: Lancer 3.1.3 is the tested
-system. The automatic distribution is 1.8.0, loads the correct implementation
+system. The automatic distribution is 1.8.1, loads the correct implementation
 for the running Foundry generation, and uses a dedicated stable manifest URL.
 
 GitHub Latest remains 1.7.1. Existing immutable release downloads are not replaced.
 The v13-only manifest is pinned; automatic channel updates consult
 automatic/module.json on maintenance/v13 instead of the global latest release.
+
+## Export IC chat
+
+As GM, open **Configure Settings → Module Settings → Tabbed Chatlog**. Choose
+**Export All IC Chat (HTML)** for one browser document with a scene index, or
+**Export IC Chat by Scene (ZIP)** for one HTML file per scene. Extract the ZIP
+and open its `index.html`. Both exports include public IC messages and emotes.
+Rolls, OOC and whispers are excluded. Messages without a scene or from deleted
+scenes are grouped under their own headings.
+
+Exports render Foundry's chat cards and preserve the typography, inline
+formatting and accessible images. If the game client cannot download an
+external image, the archive keeps its original URL. Foundry actions on cards
+are inactive in the archive.
 
 ## Tests
 
@@ -19,6 +33,7 @@ Run from this directory with Node 22.18+:
 node --check tabbed-chatlog.js
 node --test chat-v13.test.cjs
 node chat-lancer.test.cjs
+node --test chat-export.test.cjs
 node build-automatic.cjs /path/to/extracted-v14-1.7.1
 node --experimental-vm-modules --test automatic.test.cjs
 ```

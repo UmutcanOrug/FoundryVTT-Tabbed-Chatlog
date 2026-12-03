@@ -2,7 +2,7 @@
   "id": "tabbed-chatlog",
   "title": "Tabbed Chatlog",
   "description": "Splits the Chatlog into In Character (per scene), Rolls (per scene), and Out of Character (global).",
-  "version": "1.7.2",
+  "version": "1.7.3",
   "authors": [{"name": "Umutcan Orug (fork of Cody Swendrowski)"}],
   "esmodules": [
     "tabbed-chatlog.js"
@@ -41,11 +41,16 @@
       "lang": "ko",
       "name": "Korean",
       "path": "languages/ko.json"
+    },
+    {
+      "lang": "tr",
+      "name": "Türkçe",
+      "path": "languages/tr.json"
     }
   ],
   "url": "https://github.com/UmutcanOrug/FoundryVTT-Tabbed-Chatlog",
-  "manifest": "https://github.com/UmutcanOrug/FoundryVTT-Tabbed-Chatlog/releases/download/v13-1.7.2/module.json",
-  "download": "https://github.com/UmutcanOrug/FoundryVTT-Tabbed-Chatlog/releases/download/v13-1.7.2/module.zip",
+  "manifest": "https://github.com/UmutcanOrug/FoundryVTT-Tabbed-Chatlog/releases/download/v13-1.7.3/module.json",
+  "download": "https://github.com/UmutcanOrug/FoundryVTT-Tabbed-Chatlog/releases/download/v13-1.7.3/module.zip",
   "compatibility": {
     "minimum": "13.351",
     "verified": "13.351",

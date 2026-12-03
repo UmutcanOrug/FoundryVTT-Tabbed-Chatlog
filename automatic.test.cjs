@@ -47,10 +47,11 @@ test('automatic manifest uses its own stable channel, not GitHub latest', () => 
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'module.json')));
   assert.deepEqual(manifest.compatibility, {minimum: '13.351', verified: '14', maximum: '14'});
   assert(manifest.manifest.endsWith('/maintenance/v13/automatic/module.json'));
-  assert(manifest.download.endsWith('/releases/download/compat-1.8.0/module.zip'));
+  assert(manifest.download.endsWith(`/releases/download/compat-${manifest.version}/module.zip`));
   for (const file of [...manifest.esmodules, ...manifest.languages.map(l => l.path),
     'runtime/v13/tabbed-chatlog.js', 'runtime/v14/tabbed-chatlog.js',
-    'runtime/v13/tabbed-chatlog.css', 'runtime/v14/tabbed-chatlog.css']) {
+    'runtime/v13/tabbed-chatlog.css', 'runtime/v14/tabbed-chatlog.css',
+    'runtime/v13/chat-export.js', 'runtime/v13/chat-export-zip.js']) {
     assert.equal(file.startsWith('/'), false);
     assert(fs.existsSync(path.join(root, file)), file);
   }

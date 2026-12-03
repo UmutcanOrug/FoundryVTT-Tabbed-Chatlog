@@ -34,7 +34,7 @@ function setup() {
   };
   $.ajax = options => sends.push(options);
   const game = {user, system: {id: 'lancer', version: '3.1.3'}, release: {generation: 13, build: 351},
-    settings: {get: (_module, key) => settings.get(key), register: (_module, key, cfg) => {
+    settings: {get: (_module, key) => settings.get(key), registerMenu() {}, register: (_module, key, cfg) => {
       if (!settings.has(key)) settings.set(key, cfg.default);
     }},
     messages, users: new Map([[user.id, user]]), actors: new Map([[actor.id, actor]]),
@@ -51,7 +51,8 @@ function setup() {
     ChatMessage: {getSpeaker: ({token: t = token, actor: a = actor, scene: s = scene} = {}) =>
       ({scene: s.id, actor: a.id, token: t.id, alias: a.name}), getSpeakerActor: () => actor,
       deleteDocuments: async ids => ids},
-    ui: {chat: {scrollBottom() {}}}, foundry: {utils: {getRoute: p => '/game/' + p}},
+    ui: {chat: {scrollBottom() {}}}, foundry: {utils: {getRoute: p => '/game/' + p},
+      applications: {api: {DialogV2: class {}}}},
     window: {game, location: {origin: 'https://example.forge-vtt.com', href: 'https://example.forge-vtt.com/game'}}});
   vm.runInContext(source, context);
   vm.runInContext('turndown = {turndown: value => value};', context);
@@ -279,9 +280,8 @@ test('stream view bypasses message type changes', () => {
 test('release manifest accepts 13.351, rejects v12/v14 and pins its own assets', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'module.json')));
   assert.deepEqual(manifest.compatibility, {minimum: '13.351', verified: '13.351', maximum: '13'});
-  assert.equal(manifest.version, '1.7.2');
-  assert(manifest.manifest.endsWith('/releases/download/v13-1.7.2/module.json'));
-  assert(manifest.download.endsWith('/releases/download/v13-1.7.2/module.zip'));
+  assert(manifest.manifest.endsWith(`/releases/download/v13-${manifest.version}/module.json`));
+  assert(manifest.download.endsWith(`/releases/download/v13-${manifest.version}/module.zip`));
   for (const p of [...manifest.esmodules, ...manifest.styles, ...manifest.languages.map(l => l.path)]) {
     assert.equal(p.startsWith('/'), false);
     assert(fs.existsSync(path.join(root, p)), p);

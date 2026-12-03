@@ -24,4 +24,7 @@ for (const [generation, sourceRoot] of [[13, root], [14, v14Root]]) {
   fs.copyFileSync(path.join(sourceRoot, 'tabbed-chatlog.js'), path.join(target, 'tabbed-chatlog.js'));
   fs.copyFileSync(path.join(sourceRoot, 'styles/tabbed-chatlog.css'), path.join(target, 'tabbed-chatlog.css'));
 }
+for (const name of ['chat-export.js', 'chat-export-zip.js']) {
+  fs.copyFileSync(path.join(root, name), path.join(output, 'runtime', 'v13', name));
+}
 console.log('Built automatic v13/v14 package at ' + output);

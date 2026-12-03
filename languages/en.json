@@ -22,7 +22,20 @@
     "TC.SETTINGS.IcWhispersName": "Swap Whispers to show up in In Character chat instead of OOC?",
     "TC.SETTINGS.IcWhispersHint": "Defaults to False",
 
-    "TC.TABS.IC": "In Character",
+    "TC.TABS.IC": "IC Chat",
     "TC.TABS.OOC": "OOC",
-    "TC.TABS.Rolls": "Rolls"
+    "TC.TABS.Rolls": "Rolls",
+
+    "TC.EXPORT.All": "Export All IC Chat (HTML)",
+    "TC.EXPORT.AllHint": "Download public in-character chat from every scene in a single HTML file. Rolls, OOC chat and whispers are excluded.",
+    "TC.EXPORT.Scenes": "Export IC Chat by Scene (ZIP)",
+    "TC.EXPORT.ScenesHint": "Download one HTML file per scene in a ZIP. Extract the ZIP and open index.html to browse the public IC archive.",
+    "TC.EXPORT.Download": "Download",
+    "TC.EXPORT.Preparing": "Preparing the IC chat export…",
+    "TC.EXPORT.Failed": "Could not download the IC chat export. See the browser console for details.",
+    "TC.EXPORT.Title": "IC Chat Archive",
+    "TC.EXPORT.Index": "Scene Index",
+    "TC.EXPORT.Empty": "No public IC messages.",
+    "TC.EXPORT.NoScene": "No Scene",
+    "TC.EXPORT.DeletedScene": "Deleted Scene ({id})"
 }

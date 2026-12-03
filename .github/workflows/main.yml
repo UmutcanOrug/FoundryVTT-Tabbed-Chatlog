@@ -23,6 +23,8 @@ jobs:
       - name: Validate v13 behavior and manifest
         run: |
           node --check tabbed-chatlog.js
+          node --check chat-export.js
+          node --check chat-export-zip.js
           node --test chat-v13.test.cjs
       - name: Download and verify the existing v14 implementation
         env:
@@ -34,16 +36,18 @@ jobs:
           unzip -q .qa/v14-reference/module.zip -d .qa/v14-reference/extracted
           node build-automatic.cjs .qa/v14-reference/extracted
           node --experimental-vm-modules --test automatic.test.cjs
-      - name: Test actual Lancer 3.1.3 cards and automatic v13 loading in Chrome
+      - name: Test Lancer cards and HTML and ZIP exports in Chrome
         run: |
           npm install --prefix "$RUNNER_TEMP/browser-deps" --no-save --ignore-scripts --no-package-lock playwright@1.58.2 jquery@3.7.1 handlebars@4.7.8
           export CHROME_PATH="$(command -v google-chrome)"
           export NODE_MODULES_DIR="$RUNNER_TEMP/browser-deps/node_modules"
           node chat-lancer.test.cjs
           AUTOMATIC_PACKAGE="$PWD/.qa/automatic" node chat-lancer.test.cjs
+          node --test chat-export.test.cjs
+          AUTOMATIC_PACKAGE="$PWD/.qa/automatic" node --test chat-export.test.cjs
       - name: Package runtime files for Forge
         run: |
-          zip -r module.zip module.json tabbed-chatlog.js languages styles LICENSE LICENSE.md
+          zip -r module.zip module.json tabbed-chatlog.js chat-export.js chat-export-zip.js languages styles LICENSE LICENSE.md
           cd .qa/automatic
           zip -r module.zip module.json loader.js runtime languages LICENSE LICENSE.md
       - name: Publish without changing latest or existing releases
@@ -53,29 +57,31 @@ jobs:
         run: |
           set -euo pipefail
           LATEST_BEFORE=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.id')
-          test "$(node -p 'require("./module.json").version')" = '1.7.2'
-          test "$(node -p 'require("./automatic/module.json").version')" = '1.8.0'
-          for TAG in v13-1.7.2 compat-1.8.0; do
+          V13_VERSION=$(node -p 'require("./module.json").version')
+          AUTO_VERSION=$(node -p 'require("./automatic/module.json").version')
+          V13_TAG="v13-$V13_VERSION"
+          AUTO_TAG="compat-$AUTO_VERSION"
+          for TAG in "$V13_TAG" "$AUTO_TAG"; do
             if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > /dev/null 2>&1; then
               echo "Release $TAG already exists; refusing to replace it."
               exit 1
             fi
           done
           gh api "repos/$GITHUB_REPOSITORY/releases" --jq '[.[] | {id, tag_name, assets: [.assets[] | {id, name, digest}]}]' > .qa/releases-before.json
-          gh release create v13-1.7.2 module.json module.zip \
+          gh release create "$V13_TAG" module.json module.zip \
             --target "$GITHUB_SHA" --draft --latest=false \
-            --title "Tabbed Chatlog 1.7.2 - Foundry v13.351 / Lancer 3.1.3" --notes-file RELEASE_NOTES.md
-          gh release create compat-1.8.0 .qa/automatic/module.json .qa/automatic/module.zip \
+            --title "Tabbed Chatlog $V13_VERSION - Foundry v13" --notes-file RELEASE_NOTES.md
+          gh release create "$AUTO_TAG" .qa/automatic/module.json .qa/automatic/module.zip \
             --target "$GITHUB_SHA" --draft --latest=false \
-            --title "Tabbed Chatlog 1.8.0 - Automatic Foundry v13/v14" --notes-file RELEASE_NOTES.md
-          gh release edit v13-1.7.2 --draft=false --latest=false
-          gh release edit compat-1.8.0 --draft=false --latest=false
+            --title "Tabbed Chatlog $AUTO_VERSION - Automatic Foundry v13/v14" --notes-file RELEASE_NOTES.md
+          gh release edit "$V13_TAG" --draft=false --latest=false
+          gh release edit "$AUTO_TAG" --draft=false --latest=false
           LATEST_AFTER=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.id')
           test "$LATEST_BEFORE" = "$LATEST_AFTER"
           gh api "repos/$GITHUB_REPOSITORY/releases" --jq '[.[] | {id, tag_name, assets: [.assets[] | {id, name, digest}]}]' > .qa/releases-after.json
           node -e 'const fs=require("fs"),assert=require("assert/strict"); const before=JSON.parse(fs.readFileSync(".qa/releases-before.json")),after=JSON.parse(fs.readFileSync(".qa/releases-after.json")); for(const r of before) assert.deepEqual(after.find(a=>a.id===r.id),r);'
-          gh release download v13-1.7.2 --dir .qa/verify-v13 --pattern module.json --pattern module.zip
-          gh release download compat-1.8.0 --dir .qa/verify-automatic --pattern module.json --pattern module.zip
+          gh release download "$V13_TAG" --dir .qa/verify-v13 --pattern module.json --pattern module.zip
+          gh release download "$AUTO_TAG" --dir .qa/verify-automatic --pattern module.json --pattern module.zip
           cmp module.json .qa/verify-v13/module.json
           cmp module.zip .qa/verify-v13/module.zip
           cmp .qa/automatic/module.json .qa/verify-automatic/module.json

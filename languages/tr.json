@@ -1,0 +1,14 @@
+{
+    "TC.EXPORT.All": "Tüm IC Sohbetini Dışa Aktar (HTML)",
+    "TC.EXPORT.AllHint": "Tüm sahnelerdeki herkese açık IC sohbetini tek HTML dosyası olarak indir. Zar atışları, OOC sohbeti ve fısıltılar dahil edilmez.",
+    "TC.EXPORT.Scenes": "IC Sohbetini Sahneye Göre Dışa Aktar (ZIP)",
+    "TC.EXPORT.ScenesHint": "Her sahne için ayrı bir HTML dosyasını ZIP olarak indir. Arşivde gezinmek için ZIP’i çıkarıp index.html dosyasını aç.",
+    "TC.EXPORT.Download": "İndir",
+    "TC.EXPORT.Preparing": "IC sohbet arşivi hazırlanıyor…",
+    "TC.EXPORT.Failed": "IC sohbet arşivi indirilemedi. Ayrıntılar için tarayıcı konsoluna bak.",
+    "TC.EXPORT.Title": "IC Sohbet Arşivi",
+    "TC.EXPORT.Index": "Sahne Dizini",
+    "TC.EXPORT.Empty": "Herkese açık IC mesajı yok.",
+    "TC.EXPORT.NoScene": "Sahnesiz",
+    "TC.EXPORT.DeletedScene": "Silinmiş Sahne ({id})"
+}

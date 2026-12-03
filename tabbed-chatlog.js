@@ -12,7 +12,8 @@ function isWhisperMessage(msg) {
 }
 
 function isRollMessage(msg) {
-  return !!msg?.isRoll || (Array.isArray(msg?.rolls) && msg.rolls.length > 0);
+  const rolls = msg?.rolls ?? msg?._source?.rolls;
+  return !!msg?.isRoll || (Array.isArray(rolls) && rolls.length > 0);
 }
 
 function normalizeChatStyle(value) {
@@ -161,6 +162,61 @@ function getMessageTab(msg) {
   if (style === CONST.CHAT_MESSAGE_STYLES.OTHER) return "rolls";
   if (style === CONST.CHAT_MESSAGE_STYLES.IC || style === CONST.CHAT_MESSAGE_STYLES.EMOTE) return "ic";
   return "ooc";
+}
+
+function getExportableIcMessages() {
+  return Array.from(game.messages.values()).filter(message =>
+    message.visible !== false && message.isContentVisible !== false &&
+    !getMessageSourceValue(message, {}, "blind") && !isWhisperMessage(message) &&
+    getMessageTab(message) === "ic"
+  );
+}
+
+function registerChatExportMenus() {
+  const {DialogV2} = foundry.applications.api;
+  const localize = key => game.i18n.localize("TC.EXPORT." + key);
+
+  for (const [mode, name, icon] of [
+    ["all", "All", "fa-solid fa-file-code"],
+    ["scenes", "Scenes", "fa-solid fa-file-zipper"]
+  ]) {
+    const title = localize(name);
+    const hint = localize(name + "Hint");
+    game.settings.registerMenu("tabbed-chatlog", "exportIc-" + mode, {
+      name: title,
+      label: title,
+      hint,
+      icon,
+      restricted: true,
+      type: class extends DialogV2 {
+        constructor(options = {}) {
+          const description = document.createElement("p");
+          description.textContent = hint;
+          super({
+            ...options,
+            window: {title},
+            content: description.outerHTML,
+            buttons: [{
+              action: "download",
+              icon: "fa-solid fa-download",
+              label: localize("Download"),
+              default: true,
+              callback: async () => {
+                if (!game.user.isGM) return;
+                try {
+                  const {downloadChatExport} = await import("./chat-export.js");
+                  await downloadChatExport(mode, getExportableIcMessages());
+                } catch (error) {
+                  console.error("tabbed-chatlog | Chat export failed", error);
+                  ui.notifications.error(localize("Failed"));
+                }
+              }
+            }]
+          });
+        }
+      }
+    });
+  }
 }
 
 
@@ -559,6 +615,7 @@ if (MessagesCollection?.prototype) {
 
 
 Hooks.on('init', () => {
+    registerChatExportMenus();
 
     game.settings.register('tabbed-chatlog', 'oocWebhook', {
         name: game.i18n.localize("TC.SETTINGS.OocWebhookName"),

@@ -54,7 +54,7 @@ function dependencyAsset(name, fallback) {
       window.game = {release: {generation: 13, build: 351}, user: {id: 'user', name: 'Player', isGM: false},
         system: {id: 'lancer', version: '3.1.3'}, messages: new Map(), modules: new Map([['tabbed-chatlog', {}]]), actors: new Map([['actor', actor]]), users: new Map(),
         scenes: Object.assign(new Map([['scene', scene]]), {current: scene, active: scene}),
-        settings: {values: new Map([['rollMode', 'publicroll']]), register(_m, key, cfg) {this.values.set(key, cfg.default);},
+        settings: {values: new Map([['rollMode', 'publicroll']]), registerMenu() {}, register(_m, key, cfg) {this.values.set(key, cfg.default);},
           get(_m, key) {return this.values.get(key);}},
         i18n: {localize: key => ({'TC.TABS.IC': 'In Character', 'TC.TABS.Rolls': 'Rolls', 'TC.TABS.OOC': 'OOC'}[key] ?? key)}};
       window.fixtureActor = actor;
@@ -98,7 +98,8 @@ function dependencyAsset(name, fallback) {
         }};
       ChatMessage.implementation = ChatMessage;
       window.foundry = {utils: {getRoute: value => value}, documents: {collections: {ChatMessages: class {}}},
-        applications: {handlebars: {renderTemplate: async (_path, data) => Handlebars.compile(template)(data)}}};
+        applications: {api: {DialogV2: class {}},
+          handlebars: {renderTemplate: async (_path, data) => Handlebars.compile(template)(data)}}};
       Handlebars.registerHelper('localize', (key, options) => options.hash.check ? options.hash.check + ' CHECK' : key);
       Handlebars.registerHelper('lancer-dice-roll', roll => new Handlebars.SafeString('<div class="dice-roll lancer-dice-roll"><div class="dice-formula">' + roll.formula + '</div><div class="dice-total">' + roll.total + '</div></div>'));
       window.LancerRenderer = await import(URL.createObjectURL(new Blob([renderer], {type: 'text/javascript'})));
